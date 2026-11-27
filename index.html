@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Моё Расписание — Умный Планировщик Недели</title>
+
+  <!-- Подключение шрифтов Inter и JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Подключение Tailwind CSS через CDN для автономной работы на GitHub Pages -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0B0E14',
+            surface: '#151A23',
+            surfaceHover: '#1B222E',
+            borderSubtle: '#232A38',
+          },
+          boxShadow: {
+            glowIndigo: '0 0 24px -4px rgba(99, 102, 241, 0.35)',
+            glowCyan: '0 0 24px -4px rgba(34, 211, 238, 0.28)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Подключение иконок Lucide через CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Базовые стили и плавная прокрутка */
+    html, body {
+      background-color: #0B0E14;
+      color: #F1F5F9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* Кастомный скроллбар для тёмной темы */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0E14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232A38;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* Анимация появления карточек */
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-card {
+      animation: fadeSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Стилизация нативного input[type="time"] под тёмную тему */
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85) sepia(0.2) saturate(2) hue-rotate(190deg);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Фоновое декоративное свечение -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[320px] rounded-full bg-indigo-600/10 blur-[110px]"></div>
+    <div class="absolute bottom-0 right-0 w-[420px] h-[280px] rounded-full bg-cyan-500/5 blur-[100px]"></div>
+  </div>
+
+  <!-- Основной контейнер приложения -->
+  <div class="relative z-10 max-w-4xl mx-auto px-3.5 sm:px-6 py-4 sm:py-8 pb-24">
+
+    <!-- ШАПКА: Живая дата, часы, день недели и кнопки управления БД -->
+    <header class="bg-surface/90 backdrop-blur-md border border-borderSubtle rounded-2xl p-4 sm:p-6 shadow-xl mb-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+
+        <!-- Левая часть: Дата, живые часы и индикатор текущего дня -->
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Бейдж текущего дня недели -->
+            <span id="todayBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+              <span id="todayDayNameBadge">Сегодня: ...</span>
+            </span>
+
+            <!-- Статус базы данных (кликабельный для открытия настроек БД) -->
+            <button
+              id="dbStatusBtn"
+              type="button"
+              onclick="openDbModal()"
+              title="Настроить базу данных и синхронизацию"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/90 hover:bg-slate-800 text-slate-300 border border-borderSubtle transition cursor-pointer"
+            >
+              <span id="dbStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="dbStatusText">Локальная БД</span>
+            </button>
+          </div>
+
+          <!-- Полная дата и живые цифровые часы -->
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-0.5">
+            <h1 id="liveDateText" class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              Загрузка даты...
+            </h1>
+            <span id="liveClockText" class="font-mono text-base sm:text-lg font-semibold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-0.5 rounded-lg">
+              00:00:00
+            </span>
+          </div>
+        </div>
+
+        <!-- Правая часть: Кнопки действий -->
+        <div class="flex items-center gap-2.5 sm:self-center">
+          <button
+            type="button"
+            onclick="openDbModal()"
+            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-borderSubtle transition active:scale-[0.98] cursor-pointer"
+          >
+            <i data-lucide="database" class="w-4 h-4 text-cyan-400"></i>
+            <span>БД и Синхронизация</span>
+          </button>
+
+          <button
+            type="button"
+            onclick="openEventModal()"
+            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-glowIndigo transition active:scale-[0.98] cursor-pointer"
+          >
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Добавить</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ПАНЕЛЬ НАВИГАЦИИ ПО ДНЯМ НЕДЕЛИ (ПН - ВС) -->
+    <section aria-label="Выбор дня недели" class="mb-5">
+      <div id="dayTabsGrid" class="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+        <!-- Вкладки генерируются динамически через JS -->
+      </div>
+
+      <!-- Контекстная строка выбранного дня + кнопка возврата на "Сегодня" -->
+      <div class="flex items-center justify-between mt-3.5 px-1">
+        <div class="flex items-center gap-2">
+          <h2 id="selectedDayHeading" class="text-base sm:text-lg font-bold text-slate-100">
+            Расписание
+          </h2>
+          <span id="selectedDayCountPill" class="text-xs font-medium px-2 py-0.5 rounded-md bg-surface border border-borderSubtle text-slate-400">
+            0 дел
+          </span>
+        </div>
+
+        <button
+          id="backToTodayBtn"
+          type="button"
+          onclick="selectToday()"
+          class="hidden inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/25 px-3 py-1.5 rounded-xl transition cursor-pointer"
+        >
+          <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+          <span>Вернуться к сегодня</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ОСНОВНОЙ ЭКРАН: Список пар / задач выбранного дня -->
+    <main id="scheduleListContainer" class="space-y-3">
+      <!-- Карточки расписания рендерятся динамически -->
+    </main>
+
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: Добавление / Редактирование события -->
+  <div
+    id="eventModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="eventModalTitle"
+  >
+    <div class="bg-surface border border-borderSubtle rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-card">
+      <!-- Заголовок модального окна -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-borderSubtle">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+            <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+          </div>
+          <h3 id="eventModalTitle" class="text-base sm:text-lg font-bold text-white">
+            Новое событие
+          </h3>
+        </div>
+        <button
+          type="button"
+          onclick="closeEventModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+          aria-label="Закрыть"
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Форма создания / редактирования -->
+      <form id="eventForm" onsubmit="handleSaveEvent(event)" class="p-5 space-y-4">
+        <input type="hidden" id="editItemId" value="" />
+
+        <!-- Выбор дня недели -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            День недели
+          </label>
+          <div id="modalDaySelector" class="grid grid-cols-7 gap-1.5">
+            <!-- Кнопки ПН..ВС рендерятся в JS -->
+          </div>
+          <input type="hidden" id="eventDayIndex" value="0" />
+        </div>
+
+        <!-- Название пары или дела -->
+        <div>
+          <label for="eventTitle" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Название пары / дела <span class="text-rose-400">*</span>
+          </label>
+          <input
+            type="text"
+            id="eventTitle"
+            required
+            placeholder="Например: ROBBO или Пары / Школа 21"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-borderSubtle text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-sm"
+          />
+        </div>
+
+        <!-- Время начала и окончания -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="eventStartTime" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Начало <span class="text-rose-400">*</span>
+            </label>
+            <input
+              type="time"
+              id="eventStartTime"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-borderSubtle text-white font-mono text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+            />
+          </div>
+          <div>
+            <label for="eventEndTime" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Окончание <span class="text-rose-400">*</span>
+            </label>
+            <input
+              type="time"
+              id="eventEndTime"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-borderSubtle text-white font-mono text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+            />
+          </div>
+        </div>
+
+        <!-- Сообщение об ошибке валидации времени -->
+        <p id="formErrorText" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2"></p>
+
+        <!-- Место / Заметка -->
+        <div>
+          <label for="eventLocation" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Место или заметка
+          </label>
+          <input
+            type="text"
+            id="eventLocation"
+            placeholder="Например: м. РУДН, Колледж, Домодедовская"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-borderSubtle text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-sm"
+          />
+        </div>
+
+        <!-- Выбор категории -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            Категория
+          </label>
+          <div id="modalCategorySelector" class="grid grid-cols-2 gap-2">
+            <!-- Категории рендерятся через JS -->
+          </div>
+          <input type="hidden" id="eventCategory" value="Работа" />
+        </div>
+
+        <!-- Кнопки сохранения и отмены -->
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-borderSubtle">
+          <button
+            type="button"
+            onclick="closeEventModal()"
+            class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+          >
+            Отмена
+          </button>
+          <button
+            type="submit"
+            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-glowIndigo transition cursor-pointer"
+          >
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>Сохранить</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: Подтверждение удаления (вместо системного confirm) -->
+  <div
+    id="deleteModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="bg-surface border border-borderSubtle rounded-2xl w-full max-w-sm p-5 shadow-2xl animate-card">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-white">Удалить запись?</h3>
+          <p id="deleteModalItemTitle" class="text-xs text-slate-400 line-clamp-1 mt-0.5">Событие</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-300 mb-5">
+        Это действие удалит занятие из расписания в базе данных.
+      </p>
+      <div class="flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onclick="closeDeleteModal()"
+          class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+        >
+          Отмена
+        </button>
+        <button
+          type="button"
+          onclick="confirmDeleteEvent()"
+          class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
+        >
+          Удалить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: БД и Синхронизация (LocalStorage + Firebase + JSON + GitHub Pages) -->
+  <div
+    id="dbModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="dbModalTitle"
+  >
+    <div class="bg-surface border border-borderSubtle rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-card">
+      <!-- Шапка модального окна БД -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-borderSubtle shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+            <i data-lucide="database" class="w-4 h-4"></i>
+          </div>
+          <h3 id="dbModalTitle" class="text-base sm:text-lg font-bold text-white">
+            База данных и Синхронизация
+          </h3>
+        </div>
+        <button
+          type="button"
+          onclick="closeDbModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Прокручиваемое содержимое -->
+      <div class="p-5 overflow-y-auto space-y-5 text-sm">
+
+        <!-- Текущий режим хранения -->
+        <div class="p-4 rounded-xl bg-canvas border border-borderSubtle space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Активное хранилище</span>
+            <span id="dbModalModeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Режим A: Локальная БД (LocalStorage)
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            На <strong class="text-slate-200">GitHub Pages</strong> приложение автоматически сохраняет все изменения в память браузера (<code class="text-cyan-300">ruslan_weekly_schedule_v1</code>). Чтобы синхронизировать расписание между телефоном и компьютером в реальном времени, подключите облачную БД Firebase ниже.
+          </p>
+        </div>
+
+        <!-- Резервное копирование JSON -->
+        <div class="space-y-2.5">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Резервная копия и перенос (JSON)
+          </h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onclick="exportScheduleJSON()"
+              class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-borderSubtle transition cursor-pointer"
+            >
+              <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+              <span>Экспорт JSON</span>
+            </button>
+
+            <label class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-borderSubtle transition cursor-pointer">
+              <i data-lucide="upload" class="w-4 h-4 text-cyan-400"></i>
+              <span>Импорт JSON</span>
+              <input type="file" id="importJsonInput" accept=".json,application/json" onchange="importScheduleJSON(event)" class="hidden" />
+            </label>
+
+            <button
+              type="button"
+              onclick="requestResetToDefaults()"
+              class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/60 hover:bg-rose-500/15 text-slate-300 hover:text-rose-300 border border-borderSubtle hover:border-rose-500/30 transition cursor-pointer"
+            >
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>Сбросить</span>
+            </button>
+          </div>
+          <!-- Подтверждение сброса внутри модалки -->
+          <div id="resetConfirmBox" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-3">
+            <span class="text-xs text-rose-200">Вернуть исходное расписание по умолчанию?</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="cancelResetDefaults()" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 text-slate-300 cursor-pointer">Нет</button>
+              <button type="button" onclick="confirmResetDefaults()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-600 text-white cursor-pointer">Да, сбросить</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Режим B: Облачная синхронизация Firebase -->
+        <div class="space-y-3 pt-2 border-t border-borderSubtle">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Режим B: Облако Firebase (ПК ↔ Телефон)
+            </h4>
+            <span id="cloudSyncIndicator" class="text-xs text-slate-500">Не настроено</span>
+          </div>
+
+          <!-- Поле Кода Синхронизации (чтобы связать ПК и смартфон) -->
+          <div>
+            <label for="syncRoomIdInput" class="block text-xs text-slate-300 mb-1">
+              Код синхронизации (одинаковый на ПК и телефоне):
+            </label>
+            <div class="flex gap-2">
+              <input
+                type="text"
+                id="syncRoomIdInput"
+                placeholder="Например: ruslan-schedule-2026"
+                class="flex-1 px-3 py-2 rounded-xl bg-canvas border border-borderSubtle text-white font-mono text-xs focus:outline-none focus:border-cyan-500 transition"
+              />
+              <button
+                type="button"
+                onclick="copySyncId()"
+                title="Скопировать код синхронизации"
+                class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-borderSubtle text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Копия</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- JSON конфигурации Firebase Web App -->
+          <div>
+            <label for="firebaseConfigInput" class="block text-xs text-slate-300 mb-1">
+              Firebase Web Config (JSON из настроек проекта Firebase):
+            </label>
+            <textarea
+              id="firebaseConfigInput"
+              rows="4"
+              placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'
+              class="w-full px-3 py-2 rounded-xl bg-canvas border border-borderSubtle text-slate-200 font-mono text-xs placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition"
+            ></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onclick="disconnectFirebaseConfig()"
+              class="px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
+            >
+              Отключить облако
+            </button>
+            <button
+              type="button"
+              onclick="saveAndConnectFirebase()"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-cyan-600 hover:bg-cyan-500 text-white shadow-glowCyan transition cursor-pointer"
+            >
+              <i data-lucide="cloud" class="w-4 h-4"></i>
+              <span>Подключить и синхронизировать</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Мини-инструкция по деплою на GitHub Pages -->
+        <details class="group rounded-xl bg-canvas/70 border border-borderSubtle p-3.5">
+          <summary class="flex items-center justify-between cursor-pointer text-xs font-semibold text-slate-300 list-none">
+            <span class="inline-flex items-center gap-2">
+              <i data-lucide="github" class="w-4 h-4 text-slate-400"></i>
+              Как задеплоить на GitHub Pages за 1 минуту
+            </span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 group-open:rotate-180 transition-transform"></i>
+          </summary>
+          <ol class="mt-2.5 space-y-1.5 text-xs text-slate-400 list-decimal list-inside leading-relaxed">
+            <li>Создайте публичный репозиторий на GitHub (например, <code class="text-slate-200">my-schedule</code>).</li>
+            <li>Загрузите этот единственный файл под именем <code class="text-cyan-300">index.html</code> в корень репозитория.</li>
+            <li>Откройте <strong class="text-slate-200">Settings → Pages</strong>, в разделе <em>Branch</em> выберите <code class="text-slate-200">main</code> и нажмите <strong class="text-slate-200">Save</strong>.</li>
+            <li>Через ~30 секунд ваш сайт будет доступен по ссылке <code class="text-indigo-300">https://ваш-логин.github.io/my-schedule/</code>.</li>
+          </ol>
+        </details>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ (TOAST) -->
+  <div
+    id="toastContainer"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"
+  ></div>
+
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ И ГИБРИДНАЯ БД (LocalStorage + Firebase Firestore) -->
+  <script type="module">
+    import { initializeApp, deleteApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. КОНСТАНТЫ И СПРАВОЧНИКИ (ДНИ НЕДЕЛИ, КАТЕГОРИИ, НАЧАЛЬНОЕ РАСПИСАНИЕ)
+    // =========================================================================
+    const STORAGE_KEY = 'ruslan_weekly_schedule_v1';
+    const FB_CONFIG_KEY = 'ruslan_firebase_config_v1';
+    const SYNC_ID_KEY = 'ruslan_firebase_sync_id_v1';
+
+    const DAYS_OF_WEEK = [
+      { index: 0, short: 'ПН', full: 'Понедельник', genitive: 'понедельник' },
+      { index: 1, short: 'ВТ', full: 'Вторник',     genitive: 'вторник' },
+      { index: 2, short: 'СР', full: 'Среда',       genitive: 'среду' },
+      { index: 3, short: 'ЧТ', full: 'Четверг',     genitive: 'четверг' },
+      { index: 4, short: 'ПТ', full: 'Пятница',     genitive: 'пятницу' },
+      { index: 5, short: 'СБ', full: 'Суббота',     genitive: 'субботу' },
+      { index: 6, short: 'ВС', full: 'Воскресенье', genitive: 'воскресенье' },
+    ];
+
+    const CATEGORIES = {
+      'Работа': {
+        badgeBg: 'bg-indigo-500/15',
+        badgeText: 'text-indigo-300',
+        badgeBorder: 'border-indigo-500/30',
+        dot: 'bg-indigo-400',
+        icon: 'briefcase'
+      },
+      'Учёба / ВУЗ': {
+        badgeBg: 'bg-cyan-500/15',
+        badgeText: 'text-cyan-300',
+        badgeBorder: 'border-cyan-500/30',
+        dot: 'bg-cyan-400',
+        icon: 'graduation-cap'
+      },
+      'Школа 21': {
+        badgeBg: 'bg-emerald-500/15',
+        badgeText: 'text-emerald-300',
+        badgeBorder: 'border-emerald-500/30',
+        dot: 'bg-emerald-400',
+        icon: 'terminal'
+      },
+      'Личное': {
+        badgeBg: 'bg-amber-500/15',
+        badgeText: 'text-amber-300',
+        badgeBorder: 'border-amber-500/30',
+        dot: 'bg-amber-400',
+        icon: 'sparkles'
+      }
+    };
+
+    // Начальное расписание (загружается ТОЛЬКО при самом первом запуске)
+    const DEFAULT_SCHEDULE = [
+      {
+        id: 'seed_mon_1',
+        dayIndex: 0, // ПН
+        startTime: '16:30',
+        endTime: '18:30',
+        title: 'ROBBO (возле РУДН)',
+        location: 'м. РУДН',
+        category: 'Работа'
+      },
+      {
+        id: 'seed_tue_1',
+        dayIndex: 1, // ВТ
+        startTime: '11:45',
+        endTime: '14:55',
+        title: 'TOP College',
+        location: 'Колледж',
+        category: 'Работа'
+      },
+      {
+        id: 'seed_wed_1',
+        dayIndex: 2, // СР
+        startTime: '10:00',
+        endTime: '14:00',
+        title: 'Пары / Школа 21',
+        location: 'Москва (выходной от работы)',
+        category: 'Учёба / ВУЗ'
+      },
+      {
+        id: 'seed_thu_1',
+        dayIndex: 3, // ЧТ
+        startTime: '10:00',
+        endTime: '14:00',
+        title: 'Пары / Школа 21',
+        location: 'Москва (выходной от работы)',
+        category: 'Школа 21'
+      },
+      {
+        id: 'seed_fri_1',
+        dayIndex: 4, // ПТ
+        startTime: '09:40',
+        endTime: '11:10',
+        title: 'TOP College',
+        location: 'Колледж',
+        category: 'Работа'
+      },
+      {
+        id: 'seed_sat_1',
+        dayIndex: 5, // СБ
+        startTime: '10:00',
+        endTime: '11:30',
+        title: 'ROBBO',
+        location: 'Домодедовская',
+        category: 'Работа'
+      }
+      // ВС (dayIndex: 6) по умолчанию пустой (выходной)
+    ];
+
+    // =========================================================================
+    // 2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+    // =========================================================================
+    let scheduleItems = [];
+    let todayDayIndex = getTodayDayIndex();
+    let selectedDayIndex = todayDayIndex;
+    let pendingDeleteId = null;
+
+    // Переменные облачной БД Firebase
+    let fbApp = null;
+    let fbAuth = null;
+    let fbDb = null;
+    let fbUser = null;
+    let fbUnsubscribe = null;
+    let isCloudConnected = false;
+
+    // =========================================================================
+    // 3. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ВРЕМЕНИ И ФОРМАТИРОВАНИЯ
+    // =========================================================================
+
+    /** Преобразует JS getDay() (0=ВС..6=СБ) в наш индекс (0=ПН..6=ВС) */
+    function getTodayDayIndex() {
+      const jsDay = new Date().getDay();
+      return (jsDay + 6) % 7;
+    }
+
+    /** Форматирует текущую дату на русском: "Суббота, 28 ноября 2026" */
+    function formatRussianDate(date) {
+      const dayName = DAYS_OF_WEEK[(date.getDay() + 6) % 7].full;
+      const datePart = date.toLocaleDateString('ru-RU', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      }).replace(/\s*г\.?$/, '');
+      return `${dayName}, ${datePart}`;
+    }
+
+    /** Форматирует часы ЧЧ:ММ:СС */
+    function formatClock(date) {
+      return date.toTimeString().slice(0, 8);
+    }
+
+    /** Переводит строку "HH:MM" в минуты от начала суток */
+    function timeToMinutes(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h * 60) + m;
+    }
+
+    /** Форматирует длительность в минутах в читаемый вид ("1 ч 30 мин") */
+    function formatDuration(totalMinutes) {
+      if (totalMinutes <= 0) return '0 мин';
+      const hours = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      if (hours > 0 && mins > 0) return `${hours} ч ${mins} мин`;
+      if (hours > 0) return `${hours} ч`;
+      return `${mins} мин`;
+    }
+
+    /** Рассчитывает живой статус занятия относительно текущего времени */
+    function getItemLiveStatus(item, nowDate) {
+      const startMins = timeToMinutes(item.startTime);
+      const endMins = timeToMinutes(item.endTime);
+      const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const nowSecsTotal = nowMins * 60 + nowDate.getSeconds();
+      const startSecsTotal = startMins * 60;
+      const endSecsTotal = endMins * 60;
+
+      if (nowSecsTotal >= endSecsTotal) {
+        return {
+          state: 'past',
+          label: 'Завершено',
+          sublabel: formatDuration(endMins - startMins),
+          progress: 100
+        };
+      }
+
+      if (nowSecsTotal >= startSecsTotal && nowSecsTotal < endSecsTotal) {
+        const totalDurationSecs = Math.max(1, endSecsTotal - startSecsTotal);
+        const elapsedSecs = nowSecsTotal - startSecsTotal;
+        const progress = Math.min(100, Math.max(2, Math.round((elapsedSecs / totalDurationSecs) * 100)));
+        const remainingMins = Math.max(1, Math.ceil((endSecsTotal - nowSecsTotal) / 60));
+
+        return {
+          state: 'active',
+          label: 'Идёт сейчас',
+          sublabel: `осталось ${formatDuration(remainingMins)}`,
+          progress
+        };
+      }
+
+      const diffMins = Math.max(1, startMins - nowMins);
+      return {
+        state: 'upcoming',
+        label: `Через ${formatDuration(diffMins)}`,
+        sublabel: formatDuration(endMins - startMins),
+        progress: 0
+      };
+    }
+
+    /** Склонение слова "дело / задача" */
+    function pluralizeTasks(count) {
+      const mod10 = count % 10;
+      const mod100 = count % 100;
+      if (mod10 === 1 && mod100 !== 11) return `${count} дело`;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} дела`;
+      return `${count} дел`;
+    }
+
+    /** Экранирование HTML для безопасного вывода пользовательского текста */
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /** Генерация уникального ID записи */
+    function generateId() {
+      return 'evt_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    // =========================================================================
+    // 4. СЛОЙ РАБОТЫ С БАЗОЙ ДАННЫХ (LOCALSTORAGE + FIREBASE FIRESTORE)
+    // =========================================================================
+
+    /** Загружает данные из LocalStorage или инициализирует начальное расписание */
+    function loadFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw === null) {
+          // Самый первый визит: записываем предзаполненное расписание
+          scheduleItems = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleItems));
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          scheduleItems = parsed;
+        } else {
+          scheduleItems = [];
+        }
+      } catch (err) {
+        console.error('Ошибка чтения LocalStorage:', err);
+        scheduleItems = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+      }
+    }
+
+    /** Сохраняет расписание в LocalStorage и при активном облаке в Firestore */
+    async function persistSchedule(updatedItems, showToastMessage = 'Сохранено в БД') {
+      scheduleItems = updatedItems;
+
+      // 1. Всегда мгновенно сохраняем в локальную БД (гарантия работы офлайн и на GitHub Pages)
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleItems));
+      } catch (err) {
+        console.error('Ошибка записи в LocalStorage:', err);
+      }
+
+      // 2. Обновляем интерфейс
+      renderAll();
+
+      // 3. Если подключено облако Firebase — синхронизируем в Firestore
+      if (isCloudConnected && fbDb && fbUser) {
+        try {
+          const appId = typeof __app_id !== 'undefined' ? __app_id : 'ruslan-weekly-planner';
+          const syncId = getActiveSyncId();
+          const docRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'schedules', syncId);
+          await setDoc(docRef, {
+            items: scheduleItems,
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.error('Ошибка отправки в облако Firebase:', err);
+          showToast('Сохранено локально (ошибка облака)', 'warning');
+          return;
+        }
+      }
+
+      if (showToastMessage) {
+        showToast(showToastMessage, 'success');
+      }
+    }
+
+    /** Возвращает текущий Sync ID для синхронизации между устройствами */
+    function getActiveSyncId() {
+      const saved = localStorage.getItem(SYNC_ID_KEY);
+      if (saved && saved.trim().length > 0) {
+        // Очищаем от недопустимых символов пути Firestore
+        return saved.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      }
+      return fbUser?.uid || 'default_user_schedule';
+    }
+
+    /** Обновляет индикаторы статуса БД в шапке и модальном окне */
+    function updateDbStatusUI(mode, detailText = '') {
+      const dot = document.getElementById('dbStatusDot');
+      const text = document.getElementById('dbStatusText');
+      const modalBadge = document.getElementById('dbModalModeBadge');
+      const cloudIndicator = document.getElementById('cloudSyncIndicator');
+
+      if (mode === 'cloud') {
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        text.textContent = 'Облако Firebase';
+        if (modalBadge) {
+          modalBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+          modalBadge.textContent = 'Режим B: Облако Firebase + LocalStorage';
+        }
+        if (cloudIndicator) {
+          cloudIndicator.className = 'text-xs font-medium text-cyan-400';
+          cloudIndicator.textContent = detailText || 'Синхронизировано';
+        }
+      } else if (mode === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = 'Локальная БД';
+        if (modalBadge) {
+          modalBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          modalBadge.textContent = 'Режим A: Локальная БД (резерв)';
+        }
+        if (cloudIndicator) {
+          cloudIndicator.className = 'text-xs font-medium text-rose-400';
+          cloudIndicator.textContent = detailText || 'Ошибка подключения';
+        }
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        text.textContent = 'Локальная БД';
+        if (modalBadge) {
+          modalBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          modalBadge.textContent = 'Режим A: Локальная БД (LocalStorage)';
+        }
+        if (cloudIndicator) {
+          cloudIndicator.className = 'text-xs text-slate-500';
+          cloudIndicator.textContent = 'Не настроено (работает автономно)';
+        }
+      }
+    }
+
+    /** Инициализация облачного режима Firebase (из окружения или пользовательского JSON) */
+    async function initCloudSyncIfAvailable() {
+      let configObj = null;
+      let isEnvConfig = false;
+
+      // Проверяем встроенную конфигурацию среды ИЛИ сохранённую пользователем в LocalStorage
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          configObj = JSON.parse(__firebase_config);
+          isEnvConfig = true;
+        } catch (e) {
+          console.warn('Не удалось разобрать __firebase_config:', e);
+        }
+      } else {
+        const userSavedConfig = localStorage.getItem(FB_CONFIG_KEY);
+        if (userSavedConfig) {
+          try {
+            configObj = JSON.parse(userSavedConfig);
+          } catch (e) {
+            console.warn('Некорректный JSON в ruslan_firebase_config_v1:', e);
+          }
+        }
+      }
+
+      if (!configObj || !configObj.apiKey || !configObj.projectId) {
+        isCloudConnected = false;
+        updateDbStatusUI('local');
+        return;
+      }
+
+      try {
+        // Отключаем прошлую подписку, если переподключаемся
+        if (fbUnsubscribe) {
+          fbUnsubscribe();
+          fbUnsubscribe = null;
+        }
+
+        const existingApps = getApps();
+        for (const app of existingApps) {
+          await deleteApp(app);
+        }
+
+        fbApp = initializeApp(configObj);
+        fbAuth = getAuth(fbApp);
+        fbDb = getFirestore(fbApp);
+
+        // Обязательная аутентификация ДО любых запросов к Firestore
+        if (isEnvConfig && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(fbAuth, __initial_auth_token);
+        } else {
+          await signInAnonymously(fbAuth);
+        }
+
+        fbUser = fbAuth.currentUser;
+        if (!fbUser) {
+          throw new Error('Не удалось выполнить авторизацию Firebase');
+        }
+
+        // Если пользователь ещё не задал свой Sync ID, сохраняем ему удобный ID
+        if (!localStorage.getItem(SYNC_ID_KEY)) {
+          localStorage.setItem(SYNC_ID_KEY, fbUser.uid);
+        }
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ruslan-weekly-planner';
+        const syncId = getActiveSyncId();
+        const docRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'schedules', syncId);
+
+        // Подписка в реальном времени (onSnapshot с обработчиком ошибок)
+        fbUnsubscribe = onSnapshot(
+          docRef,
+          async (snapshot) => {
+            isCloudConnected = true;
+            updateDbStatusUI('cloud', `Активно (ID: ${syncId})`);
+
+            if (snapshot.exists()) {
+              const data = snapshot.data();
+              if (Array.isArray(data.items)) {
+                scheduleItems = data.items;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleItems));
+                renderAll();
+              }
+            } else {
+              // Первый запуск в облаке: загружаем текущее локальное расписание в облако
+              await setDoc(docRef, {
+                items: scheduleItems,
+                updatedAt: Date.now()
+              });
+            }
+          },
+          (error) => {
+            console.error('Ошибка подписки Firestore:', error);
+            isCloudConnected = false;
+            updateDbStatusUI('error', 'Ошибка доступа к Firestore');
+          }
+        );
+      } catch (err) {
+        console.error('Ошибка инициализации Firebase:', err);
+        isCloudConnected = false;
+        updateDbStatusUI('error', 'Ошибка конфигурации');
+      }
+    }
+
+    // =========================================================================
+    // 5. ОТРИСОВКА ИНТЕРФЕЙСА (ШАПКА, ВКЛАДКИ ДНЕЙ, КАРТОЧКИ РАСПИСАНИЯ)
+    // =========================================================================
+
+    /** Обновляет дату, живые часы и проверяет переход суток */
+    function updateLiveClockAndDate() {
+      const now = new Date();
+      const currentRealDay = getTodayDayIndex();
+
+      // Если наступила полночь и сменился день недели — обновляем подсветку
+      if (currentRealDay !== todayDayIndex) {
+        todayDayIndex = currentRealDay;
+        renderAll();
+      }
+
+      const todayInfo = DAYS_OF_WEEK[todayDayIndex];
+      document.getElementById('todayDayNameBadge').textContent = `Сегодня: ${todayInfo.full}`;
+      document.getElementById('liveDateText').textContent = formatRussianDate(now);
+      document.getElementById('liveClockText').textContent = formatClock(now);
+    }
+
+    /** Отрисовывает 7 вкладок дней недели (ПН – ВС) */
+    function renderDayTabs() {
+      const container = document.getElementById('dayTabsGrid');
+      container.innerHTML = DAYS_OF_WEEK.map((day) => {
+        const isSelected = day.index === selectedDayIndex;
+        const isToday = day.index === todayDayIndex;
+        const count = scheduleItems.filter((item) => Number(item.dayIndex) === day.index).length;
+
+        let buttonClasses =
+          'relative flex flex-col items-center justify-center py-2.5 sm:py-3 px-1 rounded-2xl border transition-all duration-200 cursor-pointer select-none ';
+
+        if (isSelected) {
+          buttonClasses +=
+            'bg-indigo-600 border-indigo-400 text-white shadow-glowIndigo scale-[1.02]';
+        } else if (isToday) {
+          buttonClasses +=
+            'bg-surface border-indigo-500/50 text-indigo-200 hover:bg-surfaceHover';
+        } else {
+          buttonClasses +=
+            'bg-surface/80 border-borderSubtle text-slate-400 hover:text-slate-100 hover:bg-surfaceHover';
+        }
+
+        return `
+          <button
+            type="button"
+            onclick="selectDay(${day.index})"
+            class="${buttonClasses}"
+            aria-pressed="${isSelected}"
+          >
+            ${isToday ? `
+              <span class="absolute -top-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                isSelected ? 'bg-white text-indigo-700' : 'bg-indigo-500 text-white'
+              }">
+                Сег.
+              </span>
+            ` : ''}
+
+            <span class="text-xs sm:text-sm font-bold tracking-wide mt-0.5">
+              ${day.short}
+            </span>
+
+            <span class="mt-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-semibold ${
+              isSelected
+                ? 'bg-indigo-500/50 text-white'
+                : count > 0
+                  ? 'bg-slate-800 text-slate-300'
+                  : 'bg-slate-900/60 text-slate-600'
+            }">
+              ${count}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /** Отрисовывает заголовок выбранного дня и список карточек расписания */
+    function renderScheduleList() {
+      const container = document.getElementById('scheduleListContainer');
+      const heading = document.getElementById('selectedDayHeading');
+      const countPill = document.getElementById('selectedDayCountPill');
+      const backBtn = document.getElementById('backToTodayBtn');
+
+      const dayInfo = DAYS_OF_WEEK[selectedDayIndex];
+      const isViewingToday = selectedDayIndex === todayDayIndex;
+
+      heading.textContent = isViewingToday
+        ? `Сегодня · ${dayInfo.full}`
+        : dayInfo.full;
+
+      // Показываем кнопку быстрого возврата на "Сегодня", если выбран другой день
+      if (isViewingToday) {
+        backBtn.classList.add('hidden');
+      } else {
+        backBtn.classList.remove('hidden');
+      }
+
+      // Фильтруем и сортируем по времени начала
+      const dayItems = scheduleItems
+        .filter((item) => Number(item.dayIndex) === selectedDayIndex)
+        .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+      countPill.textContent = pluralizeTasks(dayItems.length);
+
+      // Пустое состояние (например, Воскресенье)
+      if (dayItems.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface/70 border border-dashed border-borderSubtle rounded-2xl p-8 sm:p-12 text-center animate-card">
+            <div class="w-14 h-14 rounded-2xl bg-slate-800/80 border border-borderSubtle flex items-center justify-center mx-auto mb-4 text-slate-400">
+              <i data-lucide="coffee" class="w-7 h-7 text-indigo-400"></i>
+            </div>
+            <h3 class="text-base sm:text-lg font-semibold text-slate-200 mb-1.5">
+              На этот день задач пока нет
+            </h3>
+            <p class="text-sm text-slate-400 max-w-md mx-auto mb-5">
+              Можно спокойно отдохнуть или добавить новое занятие в расписание на ${dayInfo.genitive}.
+            </p>
+            <button
+              type="button"
+              onclick="openEventModal(null, ${selectedDayIndex})"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition cursor-pointer"
+            >
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Добавить событие</span>
+            </button>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      const now = new Date();
+
+      container.innerHTML = dayItems.map((item) => {
+        const catStyle = CATEGORIES[item.category] || CATEGORIES['Личное'];
+        const durationMins = Math.max(0, timeToMinutes(item.endTime) - timeToMinutes(item.startTime));
+
+        // Определяем живой статус, если смотрим на сегодняшний день
+        let liveStatus = null;
+        if (isViewingToday) {
+          liveStatus = getItemLiveStatus(item, now);
+        }
+
+        // Классы карточки в зависимости от статуса
+        let cardClasses =
+          'group relative bg-surface hover:bg-surfaceHover border rounded-2xl p-4 sm:p-5 transition-all duration-200 animate-card ';
+
+        if (liveStatus?.state === 'active') {
+          cardClasses += 'border-indigo-500/80 shadow-glowIndigo ring-1 ring-indigo-500/40';
+        } else if (liveStatus?.state === 'past') {
+          cardClasses += 'border-borderSubtle/70 opacity-60 hover:opacity-95';
+        } else {
+          cardClasses += 'border-borderSubtle hover:border-slate-700';
+        }
+
+        // Бейдж статуса (для Сегодня) или длительности (для других дней)
+        let statusBadgeHTML = '';
+        if (liveStatus) {
+          if (liveStatus.state === 'active') {
+            statusBadgeHTML = `
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
+                <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping"></span>
+                ${liveStatus.label} · ${liveStatus.sublabel}
+              </span>
+            `;
+          } else if (liveStatus.state === 'past') {
+            statusBadgeHTML = `
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800/90 text-slate-400 border border-borderSubtle">
+                <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-400/80"></i>
+                ${liveStatus.label}
+              </span>
+            `;
+          } else {
+            statusBadgeHTML = `
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/25">
+                <i data-lucide="clock" class="w-3 h-3"></i>
+                ${liveStatus.label}
+              </span>
+            `;
+          }
+        } else {
+          statusBadgeHTML = `
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800/80 text-slate-400 border border-borderSubtle">
+              <i data-lucide="hourglass" class="w-3 h-3"></i>
+              ${formatDuration(durationMins)}
+            </span>
+          `;
+        }
+
+        return `
+          <article class="${cardClasses}">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+
+              <!-- Левая часть: Время + Основная информация -->
+              <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 min-w-0">
+
+                <!-- Блок времени -->
+                <div class="flex items-center justify-between sm:block shrink-0 sm:w-32">
+                  <div class="font-mono text-base sm:text-lg font-bold tracking-tight ${
+                    liveStatus?.state === 'active' ? 'text-indigo-300' : 'text-white'
+                  }">
+                    ${escapeHTML(item.startTime)} <span class="text-slate-500 font-normal">–</span> ${escapeHTML(item.endTime)}
+                  </div>
+                  <div class="text-xs text-slate-400 font-medium sm:mt-0.5">
+                    ${formatDuration(durationMins)}
+                  </div>
+                </div>
+
+                <!-- Вертикальный разделитель на десктопе -->
+                <div class="hidden sm:block w-px h-11 bg-borderSubtle shrink-0"></div>
+
+                <!-- Название, место, категория и статус -->
+                <div class="space-y-1.5 min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <!-- Бейдж категории -->
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${catStyle.badgeBg} ${catStyle.badgeText} ${catStyle.badgeBorder}">
+                      <span class="w-1.5 h-1.5 rounded-full ${catStyle.dot}"></span>
+                      ${escapeHTML(item.category)}
+                    </span>
+
+                    <!-- Живой статус -->
+                    ${statusBadgeHTML}
+                  </div>
+
+                  <h3 class="text-base sm:text-lg font-bold text-slate-100 leading-snug break-words">
+                    ${escapeHTML(item.title)}
+                  </h3>
+
+                  ${item.location ? `
+                    <div class="flex items-center gap-1.5 text-xs sm:text-sm text-slate-400">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                      <span class="truncate">${escapeHTML(item.location)}</span>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              <!-- Правая часть: Кнопки редактирования и удаления -->
+              <div class="flex items-center justify-end gap-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-borderSubtle/60 shrink-0">
+                <button
+                  type="button"
+                  onclick="openEventModal('${escapeHTML(item.id)}')"
+                  title="Редактировать"
+                  aria-label="Редактировать ${escapeHTML(item.title)}"
+                  class="p-2.5 rounded-xl text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15 border border-transparent hover:border-indigo-500/25 transition cursor-pointer"
+                >
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button
+                  type="button"
+                  onclick="openDeleteModal('${escapeHTML(item.id)}')"
+                  title="Удалить"
+                  aria-label="Удалить ${escapeHTML(item.title)}"
+                  class="p-2.5 rounded-xl text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 border border-transparent hover:border-rose-500/25 transition cursor-pointer"
+                >
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Прогресс-бар текущего активного занятия -->
+            ${liveStatus?.state === 'active' ? `
+              <div class="mt-3.5 pt-1">
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-full transition-all duration-500"
+                    style="width: ${liveStatus.progress}%"
+                  ></div>
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    /** Полная перерисовка UI */
+    function renderAll() {
+      renderDayTabs();
+      renderScheduleList();
+    }
+
+    // =========================================================================
+    // 6. УПРАВЛЕНИЕ НАВИГАЦИЕЙ И МОДАЛЬНЫМИ ОКНАМИ
+    // =========================================================================
+
+    window.selectDay = function(dayIndex) {
+      selectedDayIndex = Number(dayIndex);
+      renderAll();
+    };
+
+    window.selectToday = function() {
+      todayDayIndex = getTodayDayIndex();
+      selectedDayIndex = todayDayIndex;
+      renderAll();
+    };
+
+    /** Отрисовка селектора дней внутри модального окна */
+    function renderModalDaySelector(activeDay) {
+      const container = document.getElementById('modalDaySelector');
+      document.getElementById('eventDayIndex').value = activeDay;
+      container.innerHTML = DAYS_OF_WEEK.map((d) => {
+        const isActive = d.index === Number(activeDay);
+        return `
+          <button
+            type="button"
+            onclick="setModalDay(${d.index})"
+            class="py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              isActive
+                ? 'bg-indigo-600 border-indigo-400 text-white'
+                : 'bg-canvas border-borderSubtle text-slate-400 hover:text-white'
+            }"
+          >
+            ${d.short}
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.setModalDay = function(dayIdx) {
+      renderModalDaySelector(dayIdx);
+    };
+
+    /** Отрисовка селектора категорий внутри модального окна */
+    function renderModalCategorySelector(activeCategory) {
+      const container = document.getElementById('modalCategorySelector');
+      document.getElementById('eventCategory').value = activeCategory;
+      container.innerHTML = Object.keys(CATEGORIES).map((catName) => {
+        const style = CATEGORIES[catName];
+        const isActive = catName === activeCategory;
+        return `
+          <button
+            type="button"
+            onclick="setModalCategory('${catName}')"
+            class="flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition cursor-pointer ${
+              isActive
+                ? `${style.badgeBg} ${style.badgeText} ${style.badgeBorder} ring-1 ring-white/15`
+                : 'bg-canvas border-borderSubtle text-slate-400 hover:text-slate-200'
+            }"
+          >
+            <span class="w-2 h-2 rounded-full ${style.dot}"></span>
+            <span>${catName}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.setModalCategory = function(catName) {
+      renderModalCategorySelector(catName);
+    };
+
+    /** Открыть модальное окно создания или редактирования записи */
+    window.openEventModal = function(itemId = null, preselectedDay = null) {
+      const modal = document.getElementById('eventModal');
+      const modalTitle = document.getElementById('eventModalTitle');
+      const errorBox = document.getElementById('formErrorText');
+      errorBox.classList.add('hidden');
+
+      if (itemId) {
+        const existing = scheduleItems.find((i) => i.id === itemId);
+        if (!existing) return;
+        modalTitle.textContent = 'Редактировать событие';
+        document.getElementById('editItemId').value = existing.id;
+        document.getElementById('eventTitle').value = existing.title;
+        document.getElementById('eventStartTime').value = existing.startTime;
+        document.getElementById('eventEndTime').value = existing.endTime;
+        document.getElementById('eventLocation').value = existing.location || '';
+        renderModalDaySelector(existing.dayIndex);
+        renderModalCategorySelector(existing.category || 'Работа');
+      } else {
+        modalTitle.textContent = 'Добавить пару / дело';
+        document.getElementById('editItemId').value = '';
+        document.getElementById('eventTitle').value = '';
+        document.getElementById('eventStartTime').value = '10:00';
+        document.getElementById('eventEndTime').value = '11:30';
+        document.getElementById('eventLocation').value = '';
+        renderModalDaySelector(preselectedDay !== null ? preselectedDay : selectedDayIndex);
+        renderModalCategorySelector('Работа');
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+      setTimeout(() => document.getElementById('eventTitle').focus(), 50);
+    };
+
+    window.closeEventModal = function() {
+      const modal = document.getElementById('eventModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    /** Сохранение формы создания / редактирования */
+    window.handleSaveEvent = async function(e) {
+      e.preventDefault();
+      const errorBox = document.getElementById('formErrorText');
+
+      const id = document.getElementById('editItemId').value;
+      const dayIndex = Number(document.getElementById('eventDayIndex').value);
+      const title = document.getElementById('eventTitle').value.trim();
+      const startTime = document.getElementById('eventStartTime').value;
+      const endTime = document.getElementById('eventEndTime').value;
+      const location = document.getElementById('eventLocation').value.trim();
+      const category = document.getElementById('eventCategory').value;
+
+      if (!title) {
+        errorBox.textContent = 'Пожалуйста, введите название занятия или дела.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+        errorBox.textContent = 'Время окончания должно быть позже времени начала.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      let updatedList = [...scheduleItems];
+      if (id) {
+        updatedList = updatedList.map((item) =>
+          item.id === id
+            ? { ...item, dayIndex, title, startTime, endTime, location, category }
+            : item
+        );
+      } else {
+        updatedList.push({
+          id: generateId(),
+          dayIndex,
+          title,
+          startTime,
+          endTime,
+          location,
+          category
+        });
+      }
+
+      // Переключаемся на день сохранённого события, чтобы пользователь сразу его увидел
+      selectedDayIndex = dayIndex;
+      closeEventModal();
+      await persistSchedule(updatedList, 'Сохранено в БД');
+    };
+
+    /** Модальное окно удаления */
+    window.openDeleteModal = function(itemId) {
+      const item = scheduleItems.find((i) => i.id === itemId);
+      if (!item) return;
+      pendingDeleteId = itemId;
+      document.getElementById('deleteModalItemTitle').textContent = `${item.startTime}–${item.endTime} · ${item.title}`;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    };
+
+    window.closeDeleteModal = function() {
+      pendingDeleteId = null;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.confirmDeleteEvent = async function() {
+      if (!pendingDeleteId) return;
+      const updated = scheduleItems.filter((item) => item.id !== pendingDeleteId);
+      closeDeleteModal();
+      await persistSchedule(updated, 'Запись удалена из БД');
+    };
+
+    // =========================================================================
+    // 7. МОДАЛЬНОЕ ОКНО БД, ЭКСПОРТ/ИМПОРТ JSON И НАСТРОЙКА FIREBASE
+    // =========================================================================
+
+    window.openDbModal = function() {
+      const modal = document.getElementById('dbModal');
+      document.getElementById('resetConfirmBox').classList.add('hidden');
+
+      // Заполняем текущие значения Sync ID и Firebase Config
+      document.getElementById('syncRoomIdInput').value = localStorage.getItem(SYNC_ID_KEY) || '';
+      document.getElementById('firebaseConfigInput').value = localStorage.getItem(FB_CONFIG_KEY) || '';
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    };
+
+    window.closeDbModal = function() {
+      const modal = document.getElementById('dbModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    /** Экспорт расписания в JSON-файл */
+    window.exportScheduleJSON = function() {
+      try {
+        const dataStr = JSON.stringify(scheduleItems, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `schedule-backup-${dateStamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Резервная копия JSON скачана', 'success');
+      } catch (err) {
+        console.error('Ошибка экспорта JSON:', err);
+        showToast('Не удалось экспортировать файл', 'error');
+      }
+    };
+
+    /** Импорт расписания из JSON-файла */
+    window.importScheduleJSON = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) {
+            throw new Error('Файл должен содержать массив событий');
+          }
+
+          // Валидируем и нормализуем импортированные элементы
+          const sanitized = parsed
+            .filter((item) => item && typeof item.title === 'string' && item.startTime && item.endTime)
+            .map((item) => ({
+              id: item.id || generateId(),
+              dayIndex: Math.min(6, Math.max(0, Number(item.dayIndex) || 0)),
+              startTime: String(item.startTime).slice(0, 5),
+              endTime: String(item.endTime).slice(0, 5),
+              title: String(item.title).trim(),
+              location: item.location ? String(item.location).trim() : '',
+              category: CATEGORIES[item.category] ? item.category : 'Личное'
+            }));
+
+          await persistSchedule(sanitized, `Импортировано событий: ${sanitized.length}`);
+          closeDbModal();
+        } catch (err) {
+          console.error('Ошибка импорта JSON:', err);
+          showToast('Ошибка: некорректный JSON-файл', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    window.requestResetToDefaults = function() {
+      document.getElementById('resetConfirmBox').classList.remove('hidden');
+    };
+
+    window.cancelResetDefaults = function() {
+      document.getElementById('resetConfirmBox').classList.add('hidden');
+    };
+
+    window.confirmResetDefaults = async function() {
+      document.getElementById('resetConfirmBox').classList.add('hidden');
+      const freshDefaults = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+      await persistSchedule(freshDefaults, 'Восстановлено стандартное расписание');
+      closeDbModal();
+    };
+
+    /** Сохранение пользовательского конфига Firebase и подключение */
+    window.saveAndConnectFirebase = async function() {
+      const rawConfig = document.getElementById('firebaseConfigInput').value.trim();
+      const syncIdVal = document.getElementById('syncRoomIdInput').value.trim();
+
+      if (syncIdVal) {
+        localStorage.setItem(SYNC_ID_KEY, syncIdVal);
+      }
+
+      if (!rawConfig && typeof __firebase_config === 'undefined') {
+        showToast('Вставьте JSON-конфигурацию Firebase', 'warning');
+        return;
+      }
+
+      if (rawConfig) {
+        try {
+          // Поддержка вставки как чистого JSON, так и JS-объекта из консоли Firebase
+          const parsed = JSON.parse(rawConfig);
+          if (!parsed.apiKey || !parsed.projectId) {
+            throw new Error('Отсутствуют apiKey или projectId');
+          }
+          localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(parsed));
+        } catch (err) {
+          showToast('Неверный формат JSON конфигурации Firebase', 'error');
+          return;
+        }
+      }
+
+      showToast('Подключение к облаку Firebase...', 'info');
+      await initCloudSyncIfAvailable();
+      if (isCloudConnected) {
+        showToast('Облако Firebase подключено!', 'success');
+      }
+    };
+
+    /** Отключение облачной конфигурации */
+    window.disconnectFirebaseConfig = async function() {
+      localStorage.removeItem(FB_CONFIG_KEY);
+      document.getElementById('firebaseConfigInput').value = '';
+      if (fbUnsubscribe) {
+        fbUnsubscribe();
+        fbUnsubscribe = null;
+      }
+      isCloudConnected = false;
+      updateDbStatusUI('local');
+      showToast('Переключено на локальную БД', 'info');
+    };
+
+    /** Копирование кода синхронизации в буфер обмена (совместимо с iframe и GitHub Pages) */
+    window.copySyncId = function() {
+      const input = document.getElementById('syncRoomIdInput');
+      if (!input.value.trim()) {
+        input.value = getActiveSyncId();
+      }
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('Код синхронизации скопирован', 'success');
+      } catch (err) {
+        showToast('Скопируйте код вручную из поля', 'warning');
+      }
+    };
+
+    // =========================================================================
+    // 8. ВСПЛЫВАЮЩИЕ УВЕДОМЛЕНИЯ (TOASTS) И ГОРЯЧИЕ КЛАВИШИ
+    // =========================================================================
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        warning: 'bg-amber-950/95 border-amber-500/40 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-cyan-500/40 text-cyan-200'
+      };
+
+      const icons = {
+        success: 'check-circle-2',
+        warning: 'alert-triangle',
+        error: 'x-circle',
+        info: 'info'
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl border shadow-xl backdrop-blur-md text-xs sm:text-sm font-medium animate-card ${
+        styles[type] || styles.success
+      }`;
+      toast.innerHTML = `
+        <i data-lucide="${icons[type] || 'check-circle-2'}" class="w-4 h-4 shrink-0"></i>
+        <span>${escapeHTML(message)}</span>
+      `;
+
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        toast.style.transition = 'all 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+      }, 2600);
+    }
+
+    // Закрытие модальных окон по клавише Escape или клику по фону
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEventModal();
+        closeDeleteModal();
+        closeDbModal();
+      }
+    });
+
+    ['eventModal', 'deleteModal', 'dbModal'].forEach((modalId) => {
+      const el = document.getElementById(modalId);
+      el.addEventListener('click', (e) => {
+        if (e.target === el) {
+          closeEventModal();
+          closeDeleteModal();
+          closeDbModal();
+        }
+      });
+    });
+
+    // =========================================================================
+    // 9. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ПРИ ЗАГРУЗКЕ
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      // 1. Загружаем локальную БД (и предзаполняем при первом открытии)
+      loadFromLocalStorage();
+
+      // 2. Определяем сегодняшний день недели и рендерим UI
+      todayDayIndex = getTodayDayIndex();
+      selectedDayIndex = todayDayIndex;
+      updateLiveClockAndDate();
+      renderAll();
+      lucide.createIcons();
+
+      // 3. Запускаем секундный таймер для живых часов и обновления прогресс-бара занятий
+      setInterval(() => {
+        updateLiveClockAndDate();
+        // Обновляем статусы карточек раз в 15 секунд, если открыт сегодняшний день
+        if (selectedDayIndex === todayDayIndex && new Date().getSeconds() % 15 === 0) {
+          renderScheduleList();
+        }
+      }, 1000);
+
+      // 4. Инициализируем облачную БД Firebase (если доступна)
+      await initCloudSyncIfAvailable();
+    });
+  </script>
+</body>
+</html>
